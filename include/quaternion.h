@@ -2,42 +2,176 @@
 #define QUATERNION_H
 
 #include <type_traits>
+#include <stdexcept>
+#include <utility>
+#include <ostream>
+#include <array>
 
+template <typename T>
 class Quaternion {
+    static_assert(std::is_floating_point_v<T>,
+        "Quaternion requires T to be a floating-point type");
+
 public:
-    constexpr Quaternion() noexcept;
-    constexpr Quaternion(double w, double x, double y, double z) noexcept;
+    using value_type = T; // broadcast how these are stored
 
-    constexpr Quaternion& operator+=(const Quaternion& other) noexcept;
-    constexpr friend Quaternion operator+(Quaternion lhs, const Quaternion& rhs) noexcept;
+    constexpr Quaternion() noexcept : w_(T{1}), x_(T{0}), y_(T{0}), z_(T{0}) {}
+    constexpr Quaternion(T w) noexcept : w_(w), x_(T{0}), y_(T{0}), z_(T{0}) {}
+    constexpr Quaternion(T w, T x, T y, T z) noexcept : w_(w), x_(x), y_(y), z_(z) {}
 
-    constexpr Quaternion& operator-=(const Quaternion& other) noexcept;
-    constexpr friend Quaternion operator-(Quaternion lhs, const Quaternion& rhs) noexcept;
+    constexpr Quaternion& operator+=(const Quaternion& other) noexcept
+    {
+        w_ += other.w_;
+        x_ += other.x_;
+        y_ += other.y_;
+        z_ += other.z_;
+        return *this; // reference to dereferenced this pointer, which is the object
+    }
 
-    constexpr Quaternion& operator*=(double scalar) noexcept; // scalar multiplication
-    constexpr friend Quaternion operator*(Quaternion q, double scalar) noexcept;
+    constexpr friend Quaternion operator+(Quaternion lhs, const Quaternion& rhs) noexcept
+    {
+        lhs += rhs;
+        return lhs;
+    }
 
-    constexpr Quaternion& operator*=(const Quaternion& other) noexcept; // hamiltonian product
-    constexpr friend Quaternion operator*(Quaternion lhs, const Quaternion& rhs) noexcept;
+    constexpr Quaternion& operator-=(const Quaternion& other) noexcept
+    {
+        w_ -= other.w_;
+        x_ -= other.x_;
+        y_ -= other.y_;
+        z_ -= other.z_;
+        return *this;
+    }
 
-    constexpr Quaternion conjugate() const noexcept;
+    constexpr friend Quaternion operator-(Quaternion lhs, const Quaternion& rhs) noexcept
+    {
+        lhs -= rhs;
+        return lhs;
+    }
 
-    constexpr double normsq() const noexcept; // squared norm
+    constexpr Quaternion& operator*=(T scalar) noexcept
+    {
+        w_ *= scalar;
+        x_ *= scalar;
+        y_ *= scalar;
+        z_ *= scalar;
+        return *this;
+    }
 
-    Quaternion inverse() const;
+    constexpr friend Quaternion operator*(Quaternion q, T scalar) noexcept
+    {
+        q *= scalar;
+        return q;
+    }
 
-    friend void swap(Quaternion& first, Quaternion& second) noexcept;
+    constexpr friend Quaternion operator*(T scalar, Quaternion q) noexcept
+    {
+        q *= scalar;
+        return q;
+    }
+
+    constexpr Quaternion& operator*=(const Quaternion& other) noexcept
+    {
+        const T w = (w_ * other.w_) - (x_ * other.x_) - (y_ * other.y_) - (z_ * other.z_);
+        const T x = (w_ * other.x_) + (x_ * other.w_) + (y_ * other.z_) - (z_ * other.y_);
+        const T y = (w_ * other.y_) - (x_ * other.z_) + (y_ * other.w_) + (z_ * other.x_);
+        const T z = (w_ * other.z_) + (x_ * other.y_) - (y_ * other.x_) + (z_ * other.w_);
+        w_ = w;
+        x_ = x;
+        y_ = y;
+        z_ = z;
+        return *this;
+    }
+
+    constexpr friend Quaternion operator*(Quaternion lhs, const Quaternion& rhs) noexcept
+    {
+        lhs *= rhs;
+        return lhs;
+    }
+
+    constexpr Quaternion conjugate() const noexcept {
+        return Quaternion(w_, -x_, -y_, -z_);
+    }
+
+    constexpr T norm_squared() const noexcept {
+        return (w_ * w_) + (x_ * x_) + (y_ * y_) + (z_ * z_);
+    }
+
+    Quaternion inverse() const
+    {
+        T norm_squared = norm_squared();
+        if (norm_squared == T{0}) {
+            throw std::domain_error("Cannot compute inverse of a zero quaternion.");
+        }
+        return conjugate() * (T{1} / norm_squared);
+    }
+
+    friend void swap(Quaternion& first, Quaternion& second) noexcept
+    {
+        using std::swap;
+        swap(first.w_, second.w_);
+        swap(first.x_, second.x_);
+        swap(first.y_, second.y_);
+        swap(first.z_, second.z_);
+    }
+
+    constexpr T w() const noexcept { return w_; }
+    constexpr T x() const noexcept { return x_; }
+    constexpr T y() const noexcept { return y_; }
+    constexpr T z() const noexcept { return z_; }
+
+    constexpr std::array<T, 4> to_array() const noexcept {
+        return {w_, x_, y_, z_};
+    }
+    
+    static const Quaternion zero;
+    static const Quaternion one;
+    static const Quaternion i;
+    static const Quaternion j;
+    static const Quaternion k;
 
 private:
-    double w_, x_, y_, z_;
+    T w_, x_, y_, z_;
 };
 
-static_assert(std::is_nothrow_default_constructible_v<Quaternion>);
-static_assert(std::is_trivially_copy_constructible_v<Quaternion>);
-static_assert(std::is_trivially_copy_assignable_v<Quaternion>);
-static_assert(std::is_trivially_move_constructible_v<Quaternion>);
-static_assert(std::is_trivially_move_assignable_v<Quaternion>);
-static_assert(std::is_trivially_destructible_v<Quaternion>);
-static_assert(std::is_nothrow_swappable_v<Quaternion>);
+template <typename T>
+std::ostream& operator<<(std::ostream& os, const Quaternion<T>& q)
+{
+    return os << '('
+              << q.w() << ", "
+              << q.x() << ", "
+              << q.y() << ", "
+              << q.z() << ')';
+}
+
+template <typename T>
+inline constexpr Quaternion<T> Quaternion<T>::zero
+{
+    T{0}, T{0}, T{0}, T{0}
+};
+
+template <typename T>
+inline constexpr Quaternion<T> Quaternion<T>::one
+{
+    T{1}, T{0}, T{0}, T{0}
+};
+
+template <typename T>
+inline constexpr Quaternion<T> Quaternion<T>::i
+{
+    T{0}, T{1}, T{0}, T{0}
+};
+
+template <typename T>
+inline constexpr Quaternion<T> Quaternion<T>::j
+{
+    T{0}, T{0}, T{1}, T{0}
+};
+
+template <typename T>
+inline constexpr Quaternion<T> Quaternion<T>::k
+{
+    T{0}, T{0}, T{0}, T{1}
+};
 
 #endif // QUATERNION_H
