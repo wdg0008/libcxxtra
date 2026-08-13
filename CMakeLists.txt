@@ -2,7 +2,10 @@ cmake_minimum_required(VERSION 3.15)
 
 project(cxxtra CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+# cmake . [-DCXXTRA_BUILD_SHARED=OFF|ON]
+option(CXXTRA_BUILD_SHARED "Build shared library" ON)
+
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -10,10 +13,41 @@ set(SRC_DIR "${PROJECT_SOURCE_DIR}/src")
 set(INCLUDE_DIR "${PROJECT_SOURCE_DIR}/include")
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "" FORCE)
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -Wpedantic -Werror")
-
 file(GLOB SOURCES "${SRC_DIR}/*.cpp")
 
-add_library(${PROJECT_NAME} SHARED ${SOURCES})
+# Shared libraries require position-independent code.
+if(CXXTRA_BUILD_SHARED)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    set(SHARED_NAME "${PROJECT_NAME}_shared")
+endif()
 
-target_include_directories(${PROJECT_NAME} PUBLIC ${INCLUDE_DIR})
+set(INTERFACE_NAME "${PROJECT_NAME}_config")
+set(OBJ_NAME "${PROJECT_NAME}_obj")
+set(STATIC_NAME "${PROJECT_NAME}_static")
+
+add_library(${INTERFACE_NAME} INTERFACE)
+# Compiler detection and specific flags
+if (CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+    target_compile_options(${INTERFACE_NAME} INTERFACE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+elseif (CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    target_compile_options(${INTERFACE_NAME} INTERFACE
+        /W4
+        /permissive-
+    )
+endif()
+target_include_directories(${INTERFACE_NAME} INTERFACE ${INCLUDE_DIR})
+
+add_library(${OBJ_NAME} OBJECT ${SOURCES})
+target_link_libraries(${OBJ_NAME} PUBLIC ${INTERFACE_NAME})
+
+add_library(${STATIC_NAME} STATIC $<TARGET_OBJECTS:${OBJ_NAME}>)
+target_include_directories(${STATIC_NAME} PUBLIC ${INCLUDE_DIR})
+
+if(CXXTRA_BUILD_SHARED)
+    add_library(${SHARED_NAME} SHARED $<TARGET_OBJECTS:${OBJ_NAME}>)
+    target_include_directories(${SHARED_NAME} PUBLIC ${INCLUDE_DIR})
+endif()
