@@ -6,6 +6,7 @@
 #include <utility>
 #include <ostream>
 #include <array>
+#include <limits>
 
 template <typename T>
 class Quaternion {
@@ -18,6 +19,8 @@ public:
     constexpr Quaternion() noexcept : w_(T{1}), x_(T{0}), y_(T{0}), z_(T{0}) {}
     constexpr Quaternion(T w) noexcept : w_(w), x_(T{0}), y_(T{0}), z_(T{0}) {}
     constexpr Quaternion(T w, T x, T y, T z) noexcept : w_(w), x_(x), y_(y), z_(z) {}
+
+    static constexpr T qeps = std::numeric_limits<T>::epsilon();
 
     constexpr Quaternion& operator+=(const Quaternion& other) noexcept
     {
@@ -89,15 +92,15 @@ public:
         return lhs;
     }
 
-    constexpr Quaternion conjugate() const noexcept {
+    constexpr Quaternion conjugate(void) const noexcept {
         return Quaternion(w_, -x_, -y_, -z_);
     }
 
-    constexpr T norm_squared() const noexcept {
+    constexpr T norm_squared(void) const noexcept {
         return (w_ * w_) + (x_ * x_) + (y_ * y_) + (z_ * z_);
     }
 
-    Quaternion inverse() const
+    Quaternion inverse(void) const
     {
         T normsq = norm_squared();
         if (normsq == T{0}) {
@@ -106,7 +109,7 @@ public:
         return conjugate() * (T{1} / normsq);
     }
 
-    friend void swap(Quaternion& first, Quaternion& second) noexcept
+    constexpr friend void swap(Quaternion& first, Quaternion& second) noexcept
     {
         using std::swap;
         swap(first.w_, second.w_);
@@ -115,12 +118,33 @@ public:
         swap(first.z_, second.z_);
     }
 
-    constexpr T w() const noexcept { return w_; }
-    constexpr T x() const noexcept { return x_; }
-    constexpr T y() const noexcept { return y_; }
-    constexpr T z() const noexcept { return z_; }
+    constexpr friend bool approximately_equal(const Quaternion& lhs, const Quaternion& rhs) noexcept
+    {
+        return approximately_equal_scalar(lhs.w_, rhs.w_) &&
+               approximately_equal_scalar(lhs.x_, rhs.x_) &&
+               approximately_equal_scalar(lhs.y_, rhs.y_) &&
+               approximately_equal_scalar(lhs.z_, rhs.z_);
+    }
 
-    constexpr std::array<T, 4> to_array() const noexcept {
+    constexpr friend bool operator==(const Quaternion& lhs, const Quaternion& rhs) noexcept
+    {
+        return lhs.w_ == rhs.w_ &&
+               lhs.x_ == rhs.x_ &&
+               lhs.y_ == rhs.y_ &&
+               lhs.z_ == rhs.z_;
+    }
+
+    constexpr friend bool operator!=(const Quaternion& lhs, const Quaternion& rhs) noexcept
+    {
+        return !(lhs == rhs);
+    }
+
+    constexpr T w(void) const noexcept { return w_; }
+    constexpr T x(void) const noexcept { return x_; }
+    constexpr T y(void) const noexcept { return y_; }
+    constexpr T z(void) const noexcept { return z_; }
+
+    constexpr std::array<T, 4> to_array(void) const noexcept {
         return {w_, x_, y_, z_};
     }
     
@@ -131,7 +155,15 @@ public:
     static const Quaternion k;
 
 private:
-    T w_, x_, y_, z_;
+    static constexpr bool approximately_equal_scalar(T a, T b, T epsilon = qeps) noexcept
+    {
+        const T diff = std::abs(a - b);
+        if (diff <= epsilon)
+            return true;
+        return diff <= epsilon * std::max(std::abs(a), std::abs(b));
+    }
+
+    T w_, x_, y_, z_; // components as linear combinations
 };
 
 template <typename T>

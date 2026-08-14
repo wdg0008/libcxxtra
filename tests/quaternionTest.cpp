@@ -1,6 +1,7 @@
 #include "quaternion.h"
 #include <iostream>
 #include <cmath>
+#include <cassert>
 
 using QF = Quaternion<float>;
 using QD = Quaternion<double>;
@@ -126,6 +127,11 @@ int main(int argc, char* argv[])
     } catch (const std::domain_error& e) {
         cout << "Error: " << e.what() << endl;
     }
+    cout << endl;
+
+    assert(approximately_equal((qf_a * qf_a.inverse()), QF::one));
+    assert(approximately_equal((qd_b.inverse() * qd_b), QD::one));
+    assert(approximately_equal((ql_b.inverse() * ql_b), (ql_b * ql_b.inverse())));
 
     return 0;
 }
