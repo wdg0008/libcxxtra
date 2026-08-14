@@ -99,11 +99,11 @@ public:
 
     Quaternion inverse() const
     {
-        T norm_squared = norm_squared();
-        if (norm_squared == T{0}) {
+        T normsq = norm_squared();
+        if (normsq == T{0}) {
             throw std::domain_error("Cannot compute inverse of a zero quaternion.");
         }
-        return conjugate() * (T{1} / norm_squared);
+        return conjugate() * (T{1} / normsq);
     }
 
     friend void swap(Quaternion& first, Quaternion& second) noexcept

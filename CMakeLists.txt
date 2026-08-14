@@ -51,3 +51,7 @@ if(CXXTRA_BUILD_SHARED)
     add_library(${SHARED_NAME} SHARED $<TARGET_OBJECTS:${OBJ_NAME}>)
     target_include_directories(${SHARED_NAME} PUBLIC ${INCLUDE_DIR})
 endif()
+
+# Tests
+add_executable(test_quaternion tests/quaternionTest.cpp)
+target_link_libraries(test_quaternion PRIVATE ${INTERFACE_NAME})
