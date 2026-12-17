@@ -1,33 +1,46 @@
+#ifndef ANALYSIS_H
+#define ANALYSIS_H
+
+#include <cstddef>
+#include <span>
+
 namespace analysis {
-    template <typename T>
-    void QuickSort(T arr[], int start, int stop);
 
-    template <typename T>
-    int partition(T arr[], int leftend, int rightend);
+    template <typename T, size_t N>
+    void QuickSort(std::span<T,N> arr, int start, int stop);
 
-    template <typename T>
-    void MergeSort(T arr[], int left, int right, T temp[]);
+    template <typename T, size_t N>
+    int partition(std::span<T,N> arr, int leftend, int rightend);
 
-    template <typename T>
-    void merge(T arr[], int left, int leftend, int right, int rightend, T temp[]);
+    template <typename T, size_t N>
+    void MergeSort(std::span<T,N> arr, int left, int right, std::span<T,N> temp);
 
-    void HeapSort();
+    template <typename T, size_t N>
+    void merge(std::span<T,N> arr, int left, int leftend, int right, int rightend, 
+        std::span<T,N> temp);
 
-    void Average();
-    void Median();
-    void Mode();
-    void Reverse();
+    // template <typename T, size_t N>
+    // double HeapSort(std::span<T, N>& arr);
 
-    void Sum();
-    void Min();
-    void Max();
+    // template <typename T, size_t N>
+    // void Average(std::span<T,N> data);
 
-    void convolve();
-    void correlate();
-    void fft();
-    void ifft();
-    void dft();
-    void idft();
+    // void Median();
+    // void Mode();
+    // void Reverse();
 
-    void Print();
-}
+    // void Sum();
+    // void Min();
+    // void Max();
+
+    // void convolve();
+    // void correlate();
+    // void fft();
+    // void ifft();
+    // void dft();
+    // void idft();
+
+    // void Print();
+} // namespace
+
+#endif

@@ -1,0 +1,7 @@
+{
+  // in case Visual Studio is overwritten by UCRT64
+  "cmake.cmakePath": "C:\\Program Files\\Microsoft Visual Studio\\18\\Professional\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin\\cmake.exe",
+  "clangd.arguments": [
+    "--compile-commands-dir=${workspaceFolder}/build"
+  ]
+}
