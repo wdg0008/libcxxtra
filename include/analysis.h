@@ -2,13 +2,43 @@
 #define ANALYSIS_H
 
 #include <cstddef>
+#include <cstdlib>
+#include <limits>
 #include <span>
-#include <stdexcept>
+#include <type_traits>
+#include "compat.h"
 
 namespace analysis {
 
     using std::span;
     using std::dynamic_extent;
+
+    namespace detail {
+        template<size_t Nx, size_t Nh, size_t Ny>
+        consteval bool validConvExtents()
+        {
+            if constexpr ((Nx != dynamic_extent && Nx == 0) ||
+                (Nh != dynamic_extent && Nh == 0))
+            {
+                return false;
+            }
+            else
+            {
+                constexpr size_t min_x = (Nx == dynamic_extent) ? 1 : Nx;
+                constexpr size_t min_h = (Nh == dynamic_extent) ? 1 : Nh;
+
+                if constexpr (min_x > std::numeric_limits<size_t>::max() - (min_h - 1))
+                {
+                    return false;
+                }
+                else
+                {
+                    constexpr size_t min_y = min_x + min_h - 1;
+                    return Ny == dynamic_extent || Ny >= min_y;
+                }
+            }
+        }
+    }
 
     template <typename T, size_t N>
     void QuickSort(span<T,N> vals, int start, int stop) { // the wrapper function for quicksort
@@ -41,12 +71,12 @@ namespace analysis {
 
     template <typename T, size_t N, size_t Nt>
         requires (N == dynamic_extent || Nt == dynamic_extent || Nt >= N)
-    void MergeSort(span<T,N> vals, int left, int right, span<T,Nt> temp)
+    int MergeSort(span<T,N> vals, int left, int right, span<T,Nt> temp)
     {
         // if bounds are not known at compile time, check them
         if constexpr (N == dynamic_extent || Nt == dynamic_extent) {
             if (temp.size() < vals.size())
-                throw std::invalid_argument("Temporary span is too small");
+                return EXIT_FAILURE;
         }
 
         if (left < right) { // this means there is data to sort (left < right)
@@ -55,7 +85,7 @@ namespace analysis {
             MergeSort(vals, mid + 1, right, temp);
             merge(vals, left, mid, mid + 1, right, temp);
         }
-        return; // explicit calls to return make me happier (not much, but it helps)
+        return EXIT_SUCCESS; // explicit calls to return make me happier (not much, but it helps)
     }
 
     template <typename T, size_t N, size_t Nt>
@@ -90,7 +120,7 @@ namespace analysis {
     }
 
     // template <typename T, size_t N>
-    // double HeapSort(span<T, N>& vals);
+    // double HeapSort(span<T, N> vals);
 
     // template <typename T, size_t N>
     // void Average(span<T,N> data);
@@ -103,7 +133,53 @@ namespace analysis {
     // void Min();
     // void Max();
 
-    // void convolve();
+    template<typename T, size_t Nx, size_t Nh, size_t Ny>
+        requires (std::is_arithmetic_v<T> &&
+            detail::validConvExtents<Nx, Nh, Ny>())
+    int convolve(
+        const std::span<const T, Nx> x,
+        const std::span<const T, Nh> h,
+        const std::span<T, Ny> y)
+    {
+        const size_t xlen = x.size();
+        const size_t hlen = h.size();
+        const size_t ylen = y.size();
+
+        if (xlen == 0 || hlen == 0)
+        {
+            return EXIT_FAILURE;
+        }
+
+        if (xlen > std::numeric_limits<size_t>::max() - (hlen - 1))
+            return EXIT_FAILURE;
+
+        const size_t ny = xlen + hlen - 1;
+        if (ylen < ny)
+            return EXIT_FAILURE;
+
+        const T* RESTRICT xp = x.data();
+        const T* RESTRICT hp = h.data();
+        T* RESTRICT yp = y.data();
+
+        for (size_t r = 0; r < ny; r++)
+        {
+            // max(0, r - hlen + 1); // but check to avoid unsigned underflow
+            const size_t lo = (r >= hlen) ? r - hlen + 1 : 0;
+
+            // min(xlen-1, r); // but check to avoid unsigned underflow
+            const size_t hi = (r < xlen) ? r : (xlen - 1);
+
+            double sum = 0.0;
+
+            for (size_t i = lo; i <= hi; i++) {
+                sum += xp[i] * hp[r-i];
+            }
+
+            yp[r] = sum;
+        }
+        return EXIT_SUCCESS;
+    }
+
     // void correlate();
     // void fft();
     // void ifft();
