@@ -6,7 +6,7 @@ This is my personal utility library of (mostly) portable C++ 20 code.
 
 This project uses CMake for all of the build configuration. I personally used the [CMake Tools VS Code Extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cmake-tools) to make the process a whole lot nicer. This will build both a static and shared[^1] library suitable to your current platform and compiler.
 
-libcmor has been compiled successfully with the following toolchains:
+libcxxtra has been compiled successfully with the following toolchains:
 
 - macOS 15 (Intel)
     - Apple Clang 17
@@ -20,6 +20,13 @@ libcmor has been compiled successfully with the following toolchains:
 ## Usage
 
 WIP
+
+## TODO
+
+- Document analysis
+- Copy relevant useful code from libcmor (with adaptations)
+- Github actions?
+- Make some tests
 
 ## Roadmap
 
@@ -72,11 +79,13 @@ There are several broad categories of functionality I would like to add in the f
   - [ ] Quadratic solver
   - [x] Quaternions
   - [ ] Statistics
-    - [ ] Mean (arithmetic)
-    - [ ] Mean (geometric)
-    - [ ] Median
-    - [ ] Mode
-    - [ ] Standard Deviation
+    - [x] Mean (arithmetic)
+    - [x] Mean (geometric)
+    - [x] Median
+    - [x] Mode
+    - [x] Range
+    - [x] Variance
+    - [x] Standard Deviation
   - [ ] Sized division functions
   - [ ] CORDIC
   - [ ] Taylor Series approximations
