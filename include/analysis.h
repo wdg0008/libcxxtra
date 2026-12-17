@@ -17,17 +17,21 @@ namespace analysis {
     using std::span;
     using std::dynamic_extent;
     using std::optional;
+    
+    template <typename T>
+    using rcv = std::remove_cv_t<T>;
 
     template <typename T>
     concept movable = std::is_move_assignable_v<T> &&
         std::is_move_constructible_v<T>;
 
-    // check the temp array is at least as large as original
-    template <size_t N, size_t Nt>
-    concept minsize = (N == dynamic_extent || Nt == dynamic_extent || Nt >= N);
 
     template <size_t N>
-    concept nzsize = (N > 0 || N == dynamic_extent);
+    concept nzsize = (N > 0 || N == dynamic_extent); // reject if known empty
+
+    // check the temp array is at least as large as original and nonempty
+    template <size_t N, size_t Nt>
+    concept minsize = ((Nt >= N) || N == dynamic_extent || Nt == dynamic_extent);
 
     namespace detail {
         template<size_t Nx, size_t Nh, size_t Ny>
@@ -57,6 +61,7 @@ namespace analysis {
     }
 
     template <typename T, size_t N>
+        requires nzsize<N>
     void QuickSort(span<T,N> vals, size_t start, size_t stop) { // the wrapper function for quicksort
         if (start < stop) { // the call is valid because there are elements to sort
             size_t partitionIndex = partition(vals, start, stop); // find the partition
@@ -67,6 +72,7 @@ namespace analysis {
     }
 
     template <typename T, size_t N>
+        requires nzsize<N>
     int partition(span<T,N> vals, size_t lend, size_t rend) { // the partitioning does ALL the work
         T pivot = vals[(lend+rend)/2]; // the pivot point to start the chaos
         // the pivot is selected at the middle in case it is already sorted
@@ -86,7 +92,7 @@ namespace analysis {
     }
 
     template <typename T, size_t N, size_t Nt>
-        requires minsize<N, Nt>
+        requires minsize<N, Nt> && nzsize<N> && nzsize<Nt>
     int MergeSort(span<T,N> vals, size_t left, size_t right, span<T,Nt> temp)
     {
         // if bounds are not known at compile time, check them
@@ -105,8 +111,9 @@ namespace analysis {
     }
 
     template <typename T, size_t N, size_t Nt>
+        requires minsize<N, Nt> && nzsize<N> && nzsize<Nt>
     void merge(span<T,N> vals, size_t left, size_t lend, size_t right, size_t rend, span<T,Nt> temp)
-    {        
+    {
         // go from 0 to n/2 and (n/2)+1 to n-1
         // each half is already sorted, we are now combining them
         size_t SaveStart = left;
@@ -136,8 +143,12 @@ namespace analysis {
     }
 
     template <typename T, size_t N>
-        requires movable<T>
+        requires movable<T> && nzsize<N>
     void reverse(const span<T,N> vals) {
+        if constexpr (N == dynamic_extent) {
+            if (vals.empty()) return;
+        }
+
         for (size_t i = 0; i < vals.size()/2; i++) {
             std::swap(vals[i], vals[vals.size()-1-i]);
         }
@@ -147,67 +158,76 @@ namespace analysis {
     // double HeapSort(span<T, N> vals);
 
     template <typename T, size_t N>
-        requires std::is_arithmetic_v<std::remove_cv_t<T>>
-    std::remove_cv_t<T> sum(const span<const T,N> vals) {
-        std::remove_cv_t<T> sum = 0;
-        for (T val : vals) {
-            sum += val;
+        requires std::is_arithmetic_v<T>
+    T sum(const span<const T,N> vals) {
+        T sum = 0;
+        if (!vals.empty()) { // sum of nothing is zero
+            for (T val : vals) {
+                sum += val;
+            }
         }
         return sum;
     }
 
     template <typename T, size_t N>
-        requires std::is_convertible_v<T, double>
+        requires std::is_convertible_v<T, double> && nzsize<N>
     optional<double> mean(const span<const T,N> vals) {
-        double len = vals.size();
-        if (len == 0) return std::nullopt;
+        if constexpr (N == dynamic_extent) {
+            if (vals.empty()) return std::nullopt;
+        }
+
         double sum = 0;
         for (T val : vals) {
             sum += val;
         }
-        return sum / len;
+        return sum / vals.size();
     }
 
     template <typename T, size_t N>
-        requires std::convertible_to<T, double>
+        requires std::convertible_to<T, double> && nzsize<N>
     optional<double> geomean(const span<const T, N> vals) {
-        double len = vals.size();
-        if (len == 0) return std::nullopt;
+        if constexpr (N == dynamic_extent) {
+            if (vals.empty()) return std::nullopt;
+        }
+        
         double prod = 1;
         for (T val : vals) {
             prod *= val;
         }
-        return pow(prod, 1/len);
+        return pow(prod, 1.0/static_cast<double>(vals.size()));
     }
 
     template <typename T, size_t N, size_t Nt>
-        requires minsize<N, Nt>
-    T median(const span<T,N> vals, const span<T,Nt> temp) {
+        requires minsize<N, Nt> && nzsize<N> && nzsize<Nt>
+    optional<T> median(const span<T,N> vals, const span<T,Nt> temp) {
         // if bounds are not known at compile time, check them
         if constexpr (N == dynamic_extent || Nt == dynamic_extent) {
-            if (temp.size() < vals.size())
-                return EXIT_FAILURE;
+            if (temp.size() < vals.size() || vals.empty() || temp.empty())
+                return std::nullopt;
         }
-        MergeSort(vals, 0, vals.size(), temp);
+
+        MergeSort(vals, 0, vals.size() - 1, temp);
+        
         T median = 0;
         median =  vals[vals.size()/2];
         if(!(vals.size() & 1)) { // even size
-            median = 0.5 * (median + vals[vals.size()/2 + 1]);
+            median = 0.5 * (median + vals[vals.size()/2 - 1]);
         }
         return median;
-        
     }
 
     template <typename T, size_t N, size_t Nt>
-        requires minsize<N, Nt>
+        requires minsize<N, Nt> && nzsize<N> && nzsize<Nt>
     optional<T> mode(const span<T,N> vals, const span<T,N> temp) {
-        if (vals.size() == 0) {
-            return std::nullopt;
+        // if bounds are not known at compile time, check them
+        if constexpr (N == dynamic_extent || Nt == dynamic_extent) {
+            if (temp.size() < vals.size() || vals.empty() || temp.empty())
+                return std::nullopt;
         }
 
         // enforce sorting
-        MergeSort(vals, 0, vals.size(), temp);
-            
+        MergeSort(vals, 0, vals.size() - 1, temp);
+
         int counter = 1;
         int maxcount = 1;
         T mode = vals[0];
@@ -229,9 +249,13 @@ namespace analysis {
     }
 
     template <typename T, size_t N>
-        requires std::totally_ordered<T>
-    T max(const span<const T, N> vals) {
-        T currentMax = std::numeric_limits<T>::min();
+        requires std::totally_ordered<T> && nzsize<N>
+    optional<T> max(const span<const T, N> vals) {
+        if constexpr (N == dynamic_extent) {
+            if (vals.empty()) return std::nullopt;
+        }
+
+        T currentMax = vals[0];
         for (T val : vals) {
             if (val > currentMax)
                 currentMax = val;
@@ -240,54 +264,70 @@ namespace analysis {
     }
 
     template <typename T, size_t N>
-        requires std::totally_ordered<T>
-    T min(const span<const T, N> vals) {
-        T currentMin = std::numeric_limits<T>::max();
+        requires std::totally_ordered<T> && nzsize<N>
+    optional<T> min(const span<const T, N> vals) {
+        if constexpr (N == dynamic_extent) {
+            if (vals.empty()) return std::nullopt;
+        }
+
+        T currentMin = vals[0];
         for (T val : vals) {
             if (val < currentMin)
                 currentMin = val;
         }
         return currentMin;
     }
-    
+
     template <typename T, size_t N>
-        requires std::is_arithmetic_v<T>
-    T range(const span<T, N> vals) {
-        return max(vals) - min(vals);
+        requires std::is_arithmetic_v<T> && nzsize<N>
+    optional<T> range(const span<const T, N> vals) {
+        if constexpr (N == dynamic_extent) {
+            if (vals.empty()) return std::nullopt;
+        }
+        optional<T> vmax = max(vals);
+        optional<T> vmin = min(vals);
+        if (vmax && vmin)
+            return *vmax - *vmin;
+        else
+            return std::nullopt;
     }
 
     template <typename T, size_t N>
-        requires std::convertible_to<T, double>
+        requires std::convertible_to<T, double> && nzsize<N>
     optional<double> variance(const span<const T, N> vals, bool isSamp = 0) {
-        optional<double> mean = mean(vals); // checks for 0 length
-        if (!mean) {    
+        optional<double> avg = mean(vals); // checks for 0 length
+        if (!avg) {
             return std::nullopt;
         }
 
         double num = 0;
         for (T val : vals) {
-            num += pow(val - mean, 2);
+            num += pow(val - *avg, 2);
         }
-        double den = vals.size();
-        if (isSamp) {
-            den--;
-        }
+        double den = vals.size() - (isSamp); // boolean conversion to 1
         return num/den;
     }
 
     template <typename T, size_t N>
-        requires std::convertible_to<T, double>
+        requires std::convertible_to<T, double> && nzsize<N>
     optional<double> stddev(const span<const T, N> vals, bool isSamp = 0) {
         optional<double> var = variance(vals, isSamp);
-        return (var) ? sqrt(var) : std::nullopt; // might not exist
+        if (var) {
+            return std::sqrt(*var);
+        } else {
+            return std::nullopt;
+        }
     }
 
     template <typename T, size_t N>
-        requires std::totally_ordered<T>
+        requires std::totally_ordered<T> && nzsize<N>
     optional<size_t> binarySearch(const span<T,N> vals, T value) {
+        if constexpr (N == dynamic_extent) {
+            if (vals.empty()) return std::nullopt;
+        }
+
         size_t left = 0, right = vals.size();
-        
-        while (left <= right) {
+        while (left < right) {
             size_t mid = left + (right - left) / 2;
 
             if (vals[mid] == value)
@@ -295,7 +335,7 @@ namespace analysis {
             else if (vals[mid] < value)
                 left = mid + 1;
             else
-                right = mid - 1;
+                right = mid;
         }
         return std::nullopt;
     }
@@ -310,7 +350,7 @@ namespace analysis {
         const size_t hlen = h.size();
         const size_t ylen = y.size();
 
-        if (xlen == 0 || hlen == 0 || 
+        if (xlen == 0 || hlen == 0 ||
             xlen > std::numeric_limits<size_t>::max() - (hlen - 1))
         {
             return EXIT_FAILURE;
