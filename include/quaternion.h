@@ -1,17 +1,17 @@
 #ifndef QUATERNION_H
 #define QUATERNION_H
 
-#include <type_traits>
-#include <stdexcept>
-#include <utility>
-#include <ostream>
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
+#include <ostream>
+#include <stdexcept>
+#include <type_traits>
 
 template <typename T>
+    requires std::is_floating_point_v<T>
 class Quaternion {
-    static_assert(std::is_floating_point_v<T>,
-        "Quaternion requires T to be a floating-point type");
 
 public:
     using value_type = T; // broadcast how these are stored
@@ -73,6 +73,11 @@ public:
         return q;
     }
 
+    constexpr Quaternion operator-() const noexcept
+    {
+        return Quaternion(-w_, -x_, -y_, -z_);
+    }
+
     constexpr Quaternion& operator*=(const Quaternion& other) noexcept
     {
         const T w = (w_ * other.w_) - (x_ * other.x_) - (y_ * other.y_) - (z_ * other.z_);
@@ -92,12 +97,17 @@ public:
         return lhs;
     }
 
-    constexpr Quaternion conjugate(void) const noexcept {
+    constexpr Quaternion conjugate(void) const noexcept
+    {
         return Quaternion(w_, -x_, -y_, -z_);
     }
 
     constexpr T norm_squared(void) const noexcept {
         return (w_ * w_) + (x_ * x_) + (y_ * y_) + (z_ * z_);
+    }
+
+    constexpr T norm(void) const noexcept {
+        return std::sqrt(norm_squared());
     }
 
     Quaternion inverse(void) const
@@ -107,6 +117,90 @@ public:
             throw std::domain_error("Cannot compute inverse of a zero quaternion.");
         }
         return conjugate() * (T{1} / normsq);
+    }
+
+    constexpr Quaternion& operator/=(T scalar)
+    {
+        if (scalar == T{0}) {
+            throw std::domain_error("Cannot divide by zero.");
+        }
+        w_ /= scalar;
+        x_ /= scalar;
+        y_ /= scalar;
+        z_ /= scalar;
+        return *this;
+    }
+
+    constexpr friend Quaternion operator/(Quaternion q, T scalar)
+    {
+        if (scalar == T{0}) {
+            throw std::domain_error("Cannot divide by zero.");
+        }
+        q /= scalar;
+        return q;
+    }
+
+    constexpr friend Quaternion operator/(T scalar, Quaternion q)
+    {
+        q = q.inverse();
+        q *= scalar;
+        return q;
+    }
+
+    constexpr Quaternion& operator/=(const Quaternion& other)
+    {
+        *this *= other.inverse();
+        return *this;
+    }
+
+    constexpr friend Quaternion operator/(Quaternion lhs, const Quaternion& rhs)
+    {
+        lhs /= rhs;
+        return lhs;
+    }
+
+    constexpr T friend dot(const Quaternion& lhs, const Quaternion& rhs) noexcept
+    {
+        return (lhs.w_ * rhs.w_) + (lhs.x_ * rhs.x_) + (lhs.y_ * rhs.y_) + (lhs.z_ * rhs.z_);
+    }
+
+    constexpr Quaternion unit(void) const
+    {
+        T n = norm();
+        if (n == T{0}) {
+            throw std::domain_error("Cannot normalize a zero quaternion.");
+        }
+        return *this / n;
+    }
+
+    constexpr friend T distance(const Quaternion& lhs, const Quaternion& rhs) noexcept
+    {
+        return (lhs - rhs).norm();
+    }
+
+    constexpr friend T angle_4d(const Quaternion& lhs, const Quaternion& rhs)
+    {
+        const T cosine = std::clamp(dot(lhs.unit(), rhs.unit()), T{-1}, T{1});
+        return std::acos(cosine);
+    }
+
+    constexpr friend T angle_3d(const Quaternion& lhs, const Quaternion& rhs)
+    {
+        const T dot_product = std::abs(dot(lhs.unit(), rhs.unit()));
+        const T cosine = std::clamp(dot_product, T{0}, T{1});
+        return 2*std::acos(cosine);
+    }
+
+    constexpr Quaternion rotation_to_3d(const Quaternion& target) const
+    {
+        Quaternion q1 = this->unit();
+        Quaternion q2 = target.unit();
+
+        if (dot(q1, q2) < T{0}) {
+            q2 *= T{-1}; // Negate q2 to ensure the shortest path
+        }
+
+        return q1.inverse() * q2; // right side, frame-local rotation from q1 to q2
     }
 
     constexpr friend void swap(Quaternion& first, Quaternion& second) noexcept
@@ -147,7 +241,7 @@ public:
     constexpr std::array<T, 4> to_array(void) const noexcept {
         return {w_, x_, y_, z_};
     }
-    
+
     static const Quaternion zero;
     static const Quaternion one;
     static const Quaternion i;
@@ -167,6 +261,7 @@ private:
 };
 
 template <typename T>
+    requires std::is_floating_point_v<T>
 std::ostream& operator<<(std::ostream& os, const Quaternion<T>& q)
 {
     return os << '('
@@ -177,30 +272,35 @@ std::ostream& operator<<(std::ostream& os, const Quaternion<T>& q)
 }
 
 template <typename T>
+    requires std::is_floating_point_v<T>
 inline constexpr Quaternion<T> Quaternion<T>::zero
 {
     T{0}, T{0}, T{0}, T{0}
 };
 
 template <typename T>
+    requires std::is_floating_point_v<T>
 inline constexpr Quaternion<T> Quaternion<T>::one
 {
     T{1}, T{0}, T{0}, T{0}
 };
 
 template <typename T>
+    requires std::is_floating_point_v<T>
 inline constexpr Quaternion<T> Quaternion<T>::i
 {
     T{0}, T{1}, T{0}, T{0}
 };
 
 template <typename T>
+    requires std::is_floating_point_v<T>
 inline constexpr Quaternion<T> Quaternion<T>::j
 {
     T{0}, T{0}, T{1}, T{0}
 };
 
 template <typename T>
+    requires std::is_floating_point_v<T>
 inline constexpr Quaternion<T> Quaternion<T>::k
 {
     T{0}, T{0}, T{0}, T{1}
